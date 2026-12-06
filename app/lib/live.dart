@@ -60,16 +60,42 @@ Future<void> signOutLive() => db.auth.signOut();
 /// out of, so there has to be a way in that sends no email at all.
 Future<void> signUpWithPassword(String email, String password,
     {required String name, required String role}) async {
-  await db.auth.signUp(
-    email: email.trim(),
-    password: password,
-    data: {'full_name': name.trim(), 'role': role},
-  );
-  // When "Confirm email" is on, signUp returns no session. Signing in straight
-  // after succeeds only once the address is confirmed, so the caller is told
-  // plainly rather than being left on a spinner.
+  try {
+    await db.auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: {'full_name': name.trim(), 'role': role},
+    );
+  } on AuthException catch (e) {
+    // When the mail server refuses, Supabase rolls the whole signup back: no
+    // account is created. Checked against the database — after a failure of
+    // this kind auth.users was empty. So the account is not half-made, and
+    // trying to sign in is only worth it for the case where it was.
+    final m = e.message.toLowerCase();
+    final mailFailed = m.contains('confirmation email') ||
+        m.contains('error sending') ||
+        m.contains('unexpected_failure');
+    if (!mailFailed) rethrow;
+    try {
+      await db.auth.signInWithPassword(email: email.trim(), password: password);
+      return;
+    } catch (_) {
+      // The account exists but cannot be used until the address is confirmed,
+      // and the confirmation cannot be sent. Say exactly that.
+      throw AuthException(
+        'Agora could not send your confirmation email, so the account was not '
+        'created. This is our mail server, not you. Try again in a few minutes.',
+      );
+    }
+  }
+  // With "Confirm email" on, signUp returns no session: the caller shows the
+  // code screen rather than leaving somebody on a spinner.
   if (db.auth.currentSession == null) {
-    await db.auth.signInWithPassword(email: email.trim(), password: password);
+    try {
+      await db.auth.signInWithPassword(email: email.trim(), password: password);
+    } catch (_) {
+      // Expected while unconfirmed. The caller checks `signedIn`.
+    }
   }
 }
 
