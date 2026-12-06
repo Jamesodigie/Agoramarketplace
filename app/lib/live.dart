@@ -91,6 +91,22 @@ Future<void> signUpWithPassword(String email, String password,
   await db.auth.signInWithPassword(email: email.trim(), password: password);
 }
 
+/// Emails a six-digit code to confirm the address someone signed up with.
+///
+/// The account already exists by this point, so a mail server that refuses
+/// cannot cost anybody their signup. It only costs the verification, which the
+/// caller handles by letting them carry on.
+Future<void> sendVerifyCode(String email) =>
+    db.auth.signInWithOtp(email: email.trim(), shouldCreateUser: false);
+
+/// Checks the code. Succeeding refreshes the session, which is harmless for
+/// someone already signed in.
+Future<void> checkVerifyCode(String email, String code) => db.auth.verifyOTP(
+      email: email.trim(),
+      token: code,
+      type: OtpType.email,
+    );
+
 Future<void> signInWithPassword(String email, String password) =>
     db.auth.signInWithPassword(email: email.trim(), password: password);
 

@@ -271,12 +271,7 @@ class _BuyerSignupScreenState extends State<BuyerSignupScreen> {
       await signUpWithPassword(email.text, pass.text, name: name.text, role: 'buyer');
       await savePhone(phone.text);
       if (!mounted) return;
-      if (signedIn) {
-        goReset(const HomeScreen());
-      } else {
-        // Only reachable if email confirmation is turned back on later.
-        go(VerifyEmailScreen(email: email.text.trim()));
-      }
+      go(VerifyEmailScreen(email: email.text.trim()));
     } catch (e) {
       if (mounted) setState(() => err = friendlyError(e));
     } finally {
@@ -383,16 +378,18 @@ class _Terms extends StatelessWidget {
       );
 }
 
-/// Shown when the account exists but the address still needs confirming.
+/// Confirming the address with a six-digit code.
 ///
-/// Six boxes rather than "go and click a link": the link opens a browser, and
-/// coming back to the app afterwards is the step people drop out at.
+/// The account already exists by the time this screen opens. That is on
+/// purpose: a mail server that refuses should cost someone a verification
+/// step, not their signup. If the code never arrives they can carry on, and
+/// the address simply stays unconfirmed.
 class VerifyEmailScreen extends StatefulWidget {
   final String email;
-  /// Where to go once the address is confirmed. A seller still has a shop to
-  /// open; a buyer is finished.
-  final VoidCallback? onConfirmed;
-  const VerifyEmailScreen({super.key, required this.email, this.onConfirmed});
+  /// What happens once the address is confirmed, or skipped. A seller still
+  /// has a shop to open; a buyer is finished.
+  final VoidCallback? onDone;
+  const VerifyEmailScreen({super.key, required this.email, this.onDone});
   @override
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
 }
@@ -400,8 +397,14 @@ class VerifyEmailScreen extends StatefulWidget {
 class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   final boxes = List.generate(6, (_) => TextEditingController());
   final nodes = List.generate(6, (_) => FocusNode());
-  bool busy = false;
+  bool busy = false, sending = true, sendFailed = false;
   String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    _send();
+  }
 
   @override
   void dispose() {
@@ -412,18 +415,35 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   String get code => boxes.map((c) => c.text).join();
 
+  Future<void> _send() async {
+    setState(() { sending = true; err = null; });
+    try {
+      await sendVerifyCode(widget.email);
+      if (mounted) setState(() { sending = false; sendFailed = false; });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          sending = false;
+          sendFailed = true;
+          err = friendlyError(e);
+        });
+      }
+    }
+  }
+
+  void _finish() {
+    final next = widget.onDone;
+    if (next != null) { next(); } else { goReset(const HomeScreen()); }
+  }
+
   Future<void> _confirm() async {
     if (code.length != 6 || busy) return;
     setState(() { busy = true; err = null; });
     try {
-      await confirmSignup(widget.email, code);
+      await checkVerifyCode(widget.email, code);
       if (!mounted) return;
-      final next = widget.onConfirmed;
-      if (next != null) {
-        next();
-      } else {
-        goReset(const HomeScreen());
-      }
+      toast('Email confirmed.', icon: 'check');
+      _finish();
     } catch (e) {
       if (!mounted) return;
       for (final c in boxes) { c.clear(); }
@@ -437,15 +457,20 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   Widget build(BuildContext context) => AppPage(
         title: '',
+        back: false,
         bottom: Btn(busy ? 'Checking…' : 'Confirm',
             onTap: busy || code.length != 6 ? null : _confirm),
         children: [
           const StepBar(step: 1, total: 2),
           const SizedBox(height: 22),
-          Text('Check your email', style: ts(24, w: w6, h: 1.22)),
+          Text('Confirm your email', style: ts(24, w: w6, h: 1.22)),
           const SizedBox(height: 6),
-          Text('We sent a six-digit code to ${widget.email}. It expires in an hour.',
-              style: ts(14.5, c: C.muted, h: 1.5)),
+          Text(
+            sending
+                ? 'Sending a six-digit code to ${widget.email}…'
+                : 'We sent a six-digit code to ${widget.email}. It expires in an hour.',
+            style: ts(14.5, c: C.muted, h: 1.5),
+          ),
           const SizedBox(height: 26),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -475,20 +500,19 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           ),
           if (err != null) ...[const SizedBox(height: 14), ErrText(err)],
           const SizedBox(height: 18),
-          TextBtn('Send it again', onTap: () async {
-            try {
-              await resendSignupCode(widget.email);
-              toast('Sent again. Check your email.', icon: 'check');
-            } catch (e) {
-              toast(friendlyError(e), icon: 'info');
-            }
-          }),
-          const SizedBox(height: 16),
-          Text(
-            'If the email has a link instead of a code, tap the link on this '
-            'phone and you will be confirmed the same way.',
-            style: ts(12.5, c: C.muted, h: 1.5),
-          ),
+          if (sendFailed) ...[
+            const NoteBox(
+              kind: 'amber',
+              icon: 'info',
+              title: 'We could not send the code',
+              body: 'Your account is already created and you are signed in. '
+                  'Confirming your email can wait until our mail server is fixed.',
+            ),
+            const SizedBox(height: 14),
+            Btn('Carry on without confirming', kind: BtnKind.quiet, onTap: _finish),
+          ] else
+            TextBtn(sending ? 'Sending…' : 'Send it again',
+                onTap: sending ? () {} : _send),
         ],
       );
 }
@@ -662,54 +686,18 @@ class _SellerSignupScreenState extends State<SellerSignupScreen> {
     }
   }
 
+  /// Creates the account, then hands over to the code screen. The shop is
+  /// built afterwards from answers already gathered, so a seller never types
+  /// anything twice.
   Future<void> _submit() async {
     setState(() { busy = true; err = null; });
     try {
-      // The account first. Everything else hangs off it, and a shop with no
-      // owner is not a thing the database will accept.
       await signUpWithPassword(email.text, pass.text, name: name.text, role: 'seller');
-      if (!signedIn) {
-        // The address needs confirming first. Once it is, the shop is created
-        // from the answers already gathered — nothing is re-asked.
-        if (mounted) {
-          go(VerifyEmailScreen(
-            email: email.text.trim(),
-            onConfirmed: () { back(); _finishShop(); },
-          ));
-        }
-        return;
-      }
-      await savePhone(phone.text);
-
-      String? logoUrl;
-      if (logo != null) {
-        try {
-          logoUrl = await uploadStoreLogo(logo!, logoName ?? 'logo.jpg');
-        } catch (_) {
-          if (mounted) toast('The logo did not upload. Your shop is still open.', icon: 'info');
-        }
-      }
-
-      await openStore(
-        handle: handle.text,
-        name: shopName.text,
-        registered: widget.registered,
-        cacNumber: widget.registered ? cac.text : null,
-        businessType: widget.registered ? bizType : 'individual',
-        businessEmail: widget.registered ? bizEmail.text : null,
-        description: about.text,
-        category: category.text,
-        street: street.text,
-        city: city.text,
-        state: stateName.text,
-        lga: lga.text,
-        phone: phone.text,
-        contactName: widget.registered ? contactName.text : name.text,
-        contactRole: widget.registered ? contactRole.text : 'Owner',
-        logoUrl: logoUrl,
-      );
       if (!mounted) return;
-      goReset(SellerDoneScreen(registered: widget.registered, shop: shopName.text.trim()));
+      go(VerifyEmailScreen(
+        email: email.text.trim(),
+        onDone: () { back(); _finishShop(); },
+      ));
     } catch (e) {
       if (mounted) setState(() => err = friendlyError(e));
     } finally {
