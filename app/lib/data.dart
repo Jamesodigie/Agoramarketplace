@@ -6,6 +6,9 @@ class Product {
   final double rating;
   final Color bg;
   final List<String>? sizes;
+  /// A real photo a seller uploaded. Null for the drawn sample products, and
+  /// for live products listed without one.
+  final String? imageUrl;
   const Product({
     required this.id,
     required this.name,
@@ -21,10 +24,11 @@ class Product {
     required this.sales,
     required this.about,
     this.sizes,
+    this.imageUrl,
   });
 }
 
-const List<Product> kProducts = [
+const List<Product> kSamples = [
   Product(id: 'p1', name: 'Wireless Bluetooth Headphones', short: 'Wireless Bluetooth', price: 45000, cat: 'Electronics', seller: 'Chidera Electronics', rating: 4.8, stock: 12, art: 'headphones', color: '#1D2433', bg: Color(0xFFE6D6C3), sales: 200, about: 'Over-ear headphones with 30-hour battery life, active noise cancelling and a fold-flat design for commutes across Lagos.'),
   Product(id: 'p2', name: 'Volt Runner', short: 'Volt Runner', price: 20000, cat: 'Fashion', seller: 'Chidera Electronics', rating: 4.8, stock: 12, art: 'jacket', color: '#C9724F', bg: Color(0xFFE7E8EC), sizes: ['S', 'M', 'L', 'XL'], sales: 200, about: 'Stylish and comfortable, this versatile piece is perfect for everyday wear and special occasions. Made with quality fabric, it offers a great fit, a modern look, and lasting comfort.'),
   Product(id: 'p3', name: 'Leather Tote Bag', short: 'Leather Tote', price: 32000, cat: 'Bags', seller: 'Ìlú Leatherworks', rating: 4.7, stock: 8, art: 'tote', color: '#9A5A2E', bg: Color(0xFFEFE3D6), sales: 140, about: 'Hand-stitched full-grain leather tote from Aba artisans, with an inner zip pocket and brass hardware.'),
@@ -39,7 +43,20 @@ const List<Product> kProducts = [
   Product(id: 'p10', name: 'Studio Earbuds', short: 'Studio Earbuds', price: 21000, cat: 'Electronics', seller: 'Chidera Electronics', rating: 4.4, stock: 25, art: 'headphones', color: '#F5F5F5', bg: Color(0xFF2B3445), sales: 200, about: 'Wireless earbuds with charging case and touch controls.'),
 ];
 
-Product productById(String id) => kProducts.firstWhere((p) => p.id == id);
+/// Everything on sale right now, filled from the database at startup.
+List<Product> kProducts = [];
+
+/// Null-safe on purpose: a live product can disappear between a list being
+/// drawn and a tap landing, and `firstWhere` would throw in the middle of a
+/// build.
+Product? productOrNull(String id) {
+  for (final p in kProducts) { if (p.id == id) return p; }
+  for (final p in kSamples) { if (p.id == id) return p; }
+  return null;
+}
+
+Product productById(String id) =>
+    productOrNull(id) ?? kSamples.first;
 
 class Review {
   final String name, area, text;

@@ -897,10 +897,41 @@ class ProductArt extends StatelessWidget {
   const ProductArt(this.p, {super.key, this.tint, this.radius = 14, this.aspect = 1.08, this.width, this.inset = 0.72});
   @override
   Widget build(BuildContext context) {
-    final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${kArt[p.art]!(p.color)}</svg>';
+    // A real photo wins over drawn artwork. A live product listed without one
+    // falls back to the drawing, and an unknown art key to a plain tile rather
+    // than the crash that `kArt[p.art]!` used to guarantee.
+    final Widget inner;
+    if (p.imageUrl != null) {
+      inner = ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.network(
+          p.imageUrl!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          loadingBuilder: (c, child, progress) =>
+              progress == null ? child : const SizedBox.shrink(),
+        ),
+      );
+    } else {
+      final draw = kArt[p.art];
+      inner = draw == null
+          ? const SizedBox.shrink()
+          : Center(
+              child: FractionallySizedBox(
+                widthFactor: inset,
+                heightFactor: inset,
+                child: SvgPicture.string(
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${draw(p.color)}</svg>',
+                ),
+              ),
+            );
+    }
     final box = Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: tint ?? p.bg, borderRadius: BorderRadius.circular(radius)),
-      child: Center(child: FractionallySizedBox(widthFactor: inset, heightFactor: inset, child: SvgPicture.string(svg))),
+      child: inner,
     );
     if (width != null) return SizedBox(width: width, height: width! / aspect, child: box);
     return AspectRatio(aspectRatio: aspect, child: box);

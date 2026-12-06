@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data.dart';
 import '../icons.dart';
+import '../live.dart';
 import '../nav.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -10,8 +11,32 @@ import 'checkout.dart';
 import 'orders.dart';
 import 'seller.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// The catalogue is whatever sellers have listed. Loaded on open, so a
+  /// product added a minute ago is there when you come back.
+  Future<void> _load() async {
+    if (!liveConfigured) { setState(() => loading = false); return; }
+    try {
+      kProducts = await fetchCatalogue();
+    } catch (_) {
+      // Leave whatever was loaded before rather than blanking the screen.
+    }
+    if (mounted) setState(() => loading = false);
+  }
 
   Widget _catBtn(String c, String icon) => Pressable(
         scale: 0.94,
@@ -37,6 +62,9 @@ class HomeScreen extends StatelessWidget {
         listenable: app,
         builder: (context, _) {
           final list = kProducts.where((p) => app.cat == 'All' || p.cat == app.cat).toList();
+          if (loading) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+          }
           final o = app.order;
           return AppPage(
             topbar: false,
