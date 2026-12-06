@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agora</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ── Tokens ─────────────────────────────────────────────────────────────
+   One scale for spacing, one for radius, two shadows. Everything below is
+   built from these, so the whole app moves together when one changes. */
+:root{
+  --ink:#141b24; --ink-2:#44505e; --ink-3:#6b7684; --ink-4:#97a1ad;
+  --line:#e8ecf1; --line-2:#dde3ea;
+  --bg:#fbfcfd; --surface:#ffffff; --sunk:#f4f6f9;
+  --accent:#1f6feb; --accent-deep:#1657bd; --accent-sunk:#eef4fe;
+  --good:#12855a; --good-sunk:#e9f6f0;
+  --warn:#9a6508; --warn-sunk:#fdf4e4;
+  --bad:#c0392f; --bad-sunk:#fdeeec;
+  --r-sm:10px; --r:14px; --r-lg:20px; --r-xl:28px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:22px; --s6:30px; --s7:44px;
+  --shadow:0 1px 2px rgba(20,27,36,.04), 0 4px 16px rgba(20,27,36,.05);
+  --shadow-lift:0 2px 6px rgba(20,27,36,.06), 0 14px 38px rgba(20,27,36,.09);
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; padding:0}
+body{
+  font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  background:var(--bg); color:var(--ink);
+  font-size:15px; line-height:1.55; letter-spacing:-.005em;
+  -webkit-font-smoothing:antialiased;
+}
+.num{font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1}
+
+/* ── Shell ── */
+.shell{max-width:1120px; margin:0 auto; padding:0 var(--s4) var(--s7)}
+header.top{
+  position:sticky; top:0; z-index:40; background:rgba(251,252,253,.88);
+  backdrop-filter:saturate(180%) blur(12px); border-bottom:1px solid var(--line);
+}
+.top-in{max-width:1120px; margin:0 auto; padding:var(--s3) var(--s4);
+  display:flex; align-items:center; gap:var(--s3)}
+.brand{display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; letter-spacing:-.02em}
+.mark{width:26px; height:26px; border-radius:8px; background:var(--ink);
+  display:grid; place-items:center; color:#fff; font-size:13px; font-weight:700}
+.spacer{flex:1}
+
+/* ── Type ── */
+h1{font-size:26px; line-height:1.2; font-weight:600; letter-spacing:-.025em; margin:0 0 var(--s2)}
+h2{font-size:18px; line-height:1.3; font-weight:600; letter-spacing:-.018em; margin:0}
+.lede{color:var(--ink-3); font-size:14.5px; margin:0}
+.label{font-size:12.5px; font-weight:500; color:var(--ink-3); letter-spacing:.005em}
+
+/* ── Surfaces ── */
+.card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg);
+  box-shadow:var(--shadow)}
+.pad{padding:var(--s5)}
+.stack{display:flex; flex-direction:column; gap:var(--s4)}
+.row{display:flex; align-items:center; gap:var(--s3)}
+.grid{display:grid; gap:var(--s4); grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.grid>*{min-width:0}
+
+/* ── Controls ── */
+.field{display:flex; flex-direction:column; gap:6px}
+.input{
+  width:100%; font:inherit; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line-2); border-radius:var(--r); padding:13px 14px;
+  transition:border-color .18s var(--ease), box-shadow .18s var(--ease);
+}
+.input::placeholder{color:var(--ink-4)}
+.input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3.5px var(--accent-sunk)}
+.field.bad .input{border-color:var(--bad); box-shadow:0 0 0 3.5px var(--bad-sunk)}
+textarea.input{min-height:92px; resize:vertical}
+.msg{font-size:12.5px; color:var(--bad); display:none}
+.field.bad .msg{display:block}
+.hint{font-size:12.5px; color:var(--ink-3)}
+
+.btn{
+  font:inherit; font-weight:600; font-size:14.5px; border:1px solid transparent;
+  border-radius:var(--r); padding:12px 18px; cursor:pointer; min-height:46px;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  transition:transform .14s var(--ease), background .18s var(--ease), box-shadow .18s var(--ease);
+}
+.btn:active{transform:scale(.985)}
+.btn[disabled]{opacity:.5; cursor:not-allowed; transform:none}
+.btn-primary{background:var(--ink); color:#fff}
+.btn-primary:hover:not([disabled]){background:#222c38}
+.btn-quiet{background:var(--surface); color:var(--ink); border-color:var(--line-2)}
+.btn-quiet:hover:not([disabled]){background:var(--sunk)}
+.btn-ghost{background:transparent; color:var(--ink-2); padding:8px 10px; min-height:auto}
+.btn-ghost:hover{color:var(--ink)}
+.btn-wide{width:100%}
+
+.choice{display:grid; grid-template-columns:1fr 1fr; gap:var(--s3)}
+.choice button{
+  font:inherit; text-align:left; cursor:pointer; background:var(--surface);
+  border:1.5px solid var(--line-2); border-radius:var(--r); padding:var(--s4);
+  transition:border-color .18s var(--ease), background .18s var(--ease);
+}
+.choice button b{display:block; font-weight:600; font-size:14.5px; margin-bottom:2px}
+.choice button span{font-size:12.5px; color:var(--ink-3); line-height:1.45}
+.choice button[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-sunk)}
+
+.pill{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600;
+  padding:4px 10px; border-radius:999px}
+.pill.good{background:var(--good-sunk); color:var(--good)}
+.pill.warn{background:var(--warn-sunk); color:var(--warn)}
+.pill.flat{background:var(--sunk); color:var(--ink-3)}
+
+/* ── Code entry ── */
+.code{display:flex; gap:9px; justify-content:space-between}
+.code input{
+  width:100%; aspect-ratio:1/1.15; text-align:center; font:inherit; font-size:22px; font-weight:600;
+  border:1.5px solid var(--line-2); border-radius:var(--r); background:var(--surface);
+  font-variant-numeric:tabular-nums;
+  transition:border-color .16s var(--ease), box-shadow .16s var(--ease);
+}
+.code input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3.5px var(--accent-sunk)}
+
+/* ── Product cards ── */
+.item{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg);
+  overflow:hidden; box-shadow:var(--shadow); display:flex; flex-direction:column;
+  transition:box-shadow .2s var(--ease), transform .2s var(--ease)}
+.item:hover{box-shadow:var(--shadow-lift); transform:translateY(-2px)}
+.thumb{aspect-ratio:4/3; background:var(--sunk); display:grid; place-items:center;
+  color:var(--ink-4); font-size:12.5px; overflow:hidden}
+.thumb img{width:100%; height:100%; object-fit:cover; display:block}
+.item .body{padding:var(--s4); display:flex; flex-direction:column; gap:3px; flex:1}
+.item .name{font-weight:600; font-size:14.5px; line-height:1.35}
+.item .shop{font-size:12.5px; color:var(--ink-3)}
+.item .price{font-weight:700; font-size:16px; margin-top:auto; padding-top:var(--s2)}
+
+/* ── Feedback ── */
+.note{display:flex; gap:11px; padding:14px 16px; border-radius:var(--r);
+  font-size:13.5px; line-height:1.5; align-items:flex-start}
+.note.good{background:var(--good-sunk); color:var(--good)}
+.note.warn{background:var(--warn-sunk); color:var(--warn)}
+.note.bad{background:var(--bad-sunk); color:var(--bad)}
+.note.flat{background:var(--sunk); color:var(--ink-2)}
+
+#toasts{position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+  z-index:90; display:flex; flex-direction:column; gap:8px; width:min(440px,calc(100vw - 32px))}
+.toast{background:var(--ink); color:#fff; border-radius:var(--r); padding:13px 16px;
+  font-size:13.5px; box-shadow:var(--shadow-lift); animation:rise .26s var(--ease)}
+.toast.bad{background:var(--bad)}
+@keyframes rise{from{opacity:0; transform:translateY(10px)}to{opacity:1; transform:none}}
+
+.skel{background:linear-gradient(90deg,var(--sunk) 25%,#eef1f5 37%,var(--sunk) 63%);
+  background-size:400% 100%; animation:shimmer 1.3s ease-in-out infinite; border-radius:var(--r)}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+
+.empty{text-align:center; padding:var(--s7) var(--s4); color:var(--ink-3)}
+.empty h2{margin-bottom:6px; color:var(--ink)}
+
+.fade{animation:fade .3s var(--ease)}
+@keyframes fade{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:none}}
+
+.spin{width:16px; height:16px; border:2px solid rgba(255,255,255,.35);
+  border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite}
+.btn-quiet .spin{border-color:var(--line-2); border-top-color:var(--ink)}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
+}
+@media (max-width:560px){
+  h1{font-size:22px}
+  .pad{padding:var(--s4)}
+  .choice{grid-template-columns:1fr}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--s3)}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><div class="mark">A</div> Agora</div>
+    <div class="spacer"></div>
+    <div id="whoami" class="row" style="gap:var(--s2)"></div>
+  </div>
+</header>
+
+<main class="shell" id="view" style="padding-top:var(--s6)"></main>
+<div id="toasts"></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+
+const SUPABASE_URL = 'https://djpvptztfafyawuaqnrf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_KoR6ENWIq1B_dujs9Vimxw_GdVyu2Ka';
+
+const sb = window.__SB__ ?? createClient(SUPABASE_URL, SUPABASE_KEY);
+const view = document.getElementById('view');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Money is integer kobo everywhere, formatted once, here. */
+const naira = k => '₦' + (k/100).toLocaleString('en-NG',
+  {minimumFractionDigits:(k%100?2:0), maximumFractionDigits:2});
+
+const state = { session:null, profile:null, store:null, page:'home', pending:null };
+
+function toast(text, bad){
+  const el = document.createElement('div');
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.textContent = text;
+  document.getElementById('toasts').append(el);
+  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity .25s'; }, 3400);
+  setTimeout(() => el.remove(), 3700);
+}
+
+function busy(btn, on, labelWhenIdle){
+  if (!btn) return;
+  btn.disabled = on;
+  btn.innerHTML = on ? '<span class="spin"></span> ' + esc(btn.dataset.busy || 'Working')
+                     : esc(labelWhenIdle ?? btn.dataset.idle ?? 'Continue');
+}
+
+/* ── Routing ───────────────────────────────────────────────────────── */
+function go(page){ state.page = page; render(); window.scrollTo({top:0,behavior:'smooth'}); }
+window.go = go;
+
+async function loadMe(){
+  const { data:{ session } } = await sb.auth.getSession();
+  state.session = session;
+  if (!session) { state.profile = null; state.store = null; return; }
+  const { data:p } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  state.profile = p ?? null;
+  const { data:s } = await sb.from('stores').select('*').eq('owner_id', session.user.id).maybeSingle();
+  state.store = s ?? null;
+}
+
+/* ── Screens ───────────────────────────────────────────────────────── */
+
+function signIn(){
+  return `
+  <div style="max-width:430px; margin:0 auto" class="fade">
+    <h1>Create your Agora account</h1>
+    <p class="lede">We will email you a six-digit code. No password to remember.</p>
+
+    <div class="card pad stack" style="margin-top:var(--s5)">
+      <div class="field" id="f-name">
+        <label class="label" for="i-name">Your name</label>
+        <input class="input" id="i-name" placeholder="Ada Obi" autocomplete="name">
+        <div class="msg">Tell us what to call you.</div>
+      </div>
+
+      <div class="field" id="f-email">
+        <label class="label" for="i-email">Email</label>
+        <input class="input" id="i-email" type="email" inputmode="email"
+               placeholder="you@example.com" autocomplete="email">
+        <div class="msg">That does not look like an email address.</div>
+      </div>
+
+      <div class="field">
+        <span class="label">What brings you here?</span>
+        <div class="choice" id="rolepick">
+          <button type="button" data-role="buyer" aria-pressed="true">
+            <b>I want to buy</b><span>Shop from verified sellers, with your money held until it arrives.</span>
+          </button>
+          <button type="button" data-role="seller" aria-pressed="false">
+            <b>I want to sell</b><span>Open a shop, list what you sell and get paid after delivery.</span>
+          </button>
+        </div>
+        <p class="hint">You can do both later. This just sets up your first screen.</p>
+      </div>
+
+      <button class="btn btn-primary btn-wide" id="send" data-idle="Send my code" data-busy="Sending">Send my code</button>
+    </div>
+
+    <p class="hint" style="text-align:center; margin-top:var(--s4)">
+      Payments are switched off while we finish connecting the bank. Everything else is live.
+    </p>
+  </div>`;
+}
+
+function codeScreen(){
+  return `
+  <div style="max-width:430px; margin:0 auto" class="fade">
+    <button class="btn btn-ghost" onclick="go('home')">&larr; Back</button>
+    <h1 style="margin-top:var(--s3)">Check your email</h1>
+    <p class="lede">We sent a six-digit code to <b style="color:var(--ink)">${esc(state.pending?.email)}</b>.
+      It expires in an hour.</p>
+
+    <div class="card pad stack" style="margin-top:var(--s5)">
+      <div class="field" id="f-code">
+        <span class="label">Your code</span>
+        <div class="code" id="code">
+          ${[0,1,2,3,4,5].map(i => `<input inputmode="numeric" maxlength="1" data-i="${i}" aria-label="Digit ${i+1}">`).join('')}
+        </div>
+        <div class="msg">That code was not right. Check it and try again.</div>
+      </div>
+      <button class="btn btn-primary btn-wide" id="verify" data-idle="Confirm" data-busy="Checking">Confirm</button>
+      <button class="btn btn-ghost" id="resend">Send it again</button>
+    </div>
+
+    <div class="note flat" style="margin-top:var(--s4)">
+      <div>If the email contains a link rather than a code, open the link on this device and
+      you will be signed in the same way.</div>
+    </div>
+  </div>`;
+}
+
+function sellerSetup(){
+  return `
+  <div style="max-width:560px; margin:0 auto" class="fade">
+    <h1>Open your shop</h1>
+    <p class="lede">This is what buyers see. You can change any of it later.</p>
+
+    <div class="card pad stack" style="margin-top:var(--s5)">
+      <div class="field" id="f-shop">
+        <label class="label" for="i-shop">Shop name</label>
+        <input class="input" id="i-shop" placeholder="Ìlú Leatherworks">
+        <div class="msg">Give your shop a name.</div>
+      </div>
+
+      <div class="field" id="f-handle">
+        <label class="label" for="i-handle">Your link</label>
+        <div class="row" style="gap:0">
+          <span style="padding:13px 0 13px 14px; border:1px solid var(--line-2); border-right:0;
+            border-radius:var(--r) 0 0 var(--r); background:var(--sunk); color:var(--ink-3); font-size:14px">agoramarket.ng/</span>
+          <input class="input" id="i-handle" placeholder="iluleather"
+            style="border-radius:0 var(--r) var(--r) 0" autocapitalize="none">
+        </div>
+        <div class="msg">Letters and numbers only, three or more.</div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="i-about">What do you sell?</label>
+        <textarea class="input" id="i-about" placeholder="Hand-stitched leather bags from Aba."></textarea>
+      </div>
+
+      <div class="row" style="gap:var(--s3)">
+        <div class="field" style="flex:1">
+          <label class="label" for="i-city">City</label>
+          <input class="input" id="i-city" placeholder="Aba">
+        </div>
+        <div class="field" style="flex:1">
+          <label class="label" for="i-state">State</label>
+          <input class="input" id="i-state" placeholder="Abia">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="i-phone">Pickup phone</label>
+        <input class="input" id="i-phone" inputmode="tel" placeholder="0803 000 0000">
+        <p class="hint">The courier calls this number when collecting a parcel.</p>
+      </div>
+
+      <button class="btn btn-primary btn-wide" id="mkshop" data-idle="Open my shop" data-busy="Opening">Open my shop</button>
+    </div>
+  </div>`;
+}
+
+function sellerHome(){
+  const s = state.store;
+  return `
+  <div class="fade stack">
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1">
+        <h1 style="margin-bottom:4px">${esc(s.name)}</h1>
+        <p class="lede">agoramarket.ng/${esc(s.handle)}
+          &nbsp;·&nbsp; ${s.status === 'verified'
+            ? '<span class="pill good">Approved</span>'
+            : '<span class="pill warn">Under review</span>'}</p>
+      </div>
+      <button class="btn btn-quiet" onclick="go('newproduct')">Add a product</button>
+    </div>
+
+    ${s.status === 'verified' ? '' : `
+    <div class="note warn">
+      <div><b>Your shop is being reviewed.</b><br>
+      We usually finish within 24 hours. You can add products in the meantime.</div>
+    </div>`}
+
+    <div class="stack" id="mine">
+      <div class="row"><h2>Your products</h2></div>
+      <div class="grid" id="minegrid">
+        ${[1,2,3].map(()=>'<div class="skel" style="height:220px"></div>').join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+function newProduct(){
+  return `
+  <div style="max-width:560px; margin:0 auto" class="fade">
+    <button class="btn btn-ghost" onclick="go('seller')">&larr; Back to my shop</button>
+    <h1 style="margin-top:var(--s3)">Add a product</h1>
+    <p class="lede">Buyers see this exactly as you write it.</p>
+
+    <div class="card pad stack" style="margin-top:var(--s5)">
+      <div class="field" id="f-pname">
+        <label class="label" for="i-pname">Product name</label>
+        <input class="input" id="i-pname" placeholder="Leather tote bag">
+        <div class="msg">Give the product a name.</div>
+      </div>
+
+      <div class="field" id="f-price">
+        <label class="label" for="i-price">Price in naira</label>
+        <input class="input num" id="i-price" inputmode="decimal" placeholder="32000">
+        <div class="msg">Enter a price above zero.</div>
+      </div>
+
+      <div class="row" style="gap:var(--s3)">
+        <div class="field" style="flex:1">
+          <label class="label" for="i-cat">Category</label>
+          <input class="input" id="i-cat" placeholder="Bags">
+        </div>
+        <div class="field" style="flex:1">
+          <label class="label" for="i-stock">How many do you have?</label>
+          <input class="input num" id="i-stock" inputmode="numeric" placeholder="5" value="1">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="i-desc">Description</label>
+        <textarea class="input" id="i-desc" placeholder="Full-grain leather, hand-stitched, with an inner zip pocket."></textarea>
+      </div>
+
+      <div class="field">
+        <span class="label">Photo</span>
+        <input class="input" id="i-photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <p class="hint">One clear photo in daylight sells better than five dark ones.</p>
+      </div>
+
+      <button class="btn btn-primary btn-wide" id="addprod" data-idle="Add to my shop" data-busy="Adding">Add to my shop</button>
+    </div>
+  </div>`;
+}
+
+function shop(){
+  return `
+  <div class="fade stack">
+    <div>
+      <h1 style="margin-bottom:4px">What people are selling</h1>
+      <p class="lede">Every shop here is open for business today.</p>
+    </div>
+    <div class="grid" id="shopgrid">
+      ${[1,2,3,4].map(()=>'<div class="skel" style="height:240px"></div>').join('')}
+    </div>
+  </div>`;
+}
+
+/* ── Render ────────────────────────────────────────────────────────── */
+function render(){
+  const who = document.getElementById('whoami');
+  if (state.session && state.profile){
+    who.innerHTML = `
+      <button class="btn btn-ghost" onclick="go('shop')">Shop</button>
+      ${state.profile.role === 'seller' ? `<button class="btn btn-ghost" onclick="go('seller')">My shop</button>` : ''}
+      <button class="btn btn-ghost" id="out">Sign out</button>`;
+  } else who.innerHTML = '';
+
+  if (!state.session){ view.innerHTML = state.page === 'code' ? codeScreen() : signIn(); }
+  else if (state.page === 'newproduct') view.innerHTML = newProduct();
+  else if (state.profile?.role === 'seller' && !state.store) view.innerHTML = sellerSetup();
+  else if (state.page === 'seller' && state.store) view.innerHTML = sellerHome();
+  else view.innerHTML = shop();
+
+  wire();
+}
+
+/* ── Behaviour ─────────────────────────────────────────────────────── */
+function clearBad(id){ document.getElementById(id)?.classList.remove('bad'); }
+function markBad(id){ document.getElementById(id)?.classList.add('bad'); }
+
+function wire(){
+  document.getElementById('out')?.addEventListener('click', async () => {
+    await sb.auth.signOut(); await loadMe(); go('home'); toast('Signed out');
+  });
+
+  const picker = document.getElementById('rolepick');
+  picker?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-role]'); if (!b) return;
+    [...picker.children].forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+
+  document.getElementById('i-name')?.addEventListener('input', () => clearBad('f-name'));
+  document.getElementById('i-email')?.addEventListener('input', () => clearBad('f-email'));
+
+  document.getElementById('send')?.addEventListener('click', async e => {
+    const name = document.getElementById('i-name').value.trim();
+    const email = document.getElementById('i-email').value.trim();
+    const role = picker.querySelector('[aria-pressed="true"]').dataset.role;
+    let bad = false;
+    if (!name){ markBad('f-name'); bad = true; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ markBad('f-email'); bad = true; }
+    if (bad) return;
+
+    busy(e.target, true);
+    const { error } = await sb.auth.signInWithOtp({
+      email,
+      options:{ shouldCreateUser:true, data:{ full_name:name, role } }
+    });
+    busy(e.target, false);
+    if (error){ toast(error.message, true); return; }
+    state.pending = { email, name, role };
+    go('code');
+  });
+
+  // Six boxes that behave like one field: typing advances, backspace retreats,
+  // and pasting a whole code fills them all.
+  const code = document.getElementById('code');
+  if (code){
+    const boxes = [...code.querySelectorAll('input')];
+    boxes[0]?.focus();
+    boxes.forEach((box, i) => {
+      box.addEventListener('input', () => {
+        clearBad('f-code');
+        box.value = box.value.replace(/\D/g,'').slice(0,1);
+        if (box.value && i < 5) boxes[i+1].focus();
+        if (boxes.every(b => b.value)) document.getElementById('verify').click();
+      });
+      box.addEventListener('keydown', ev => {
+        if (ev.key === 'Backspace' && !box.value && i > 0) boxes[i-1].focus();
+      });
+      box.addEventListener('paste', ev => {
+        const digits = (ev.clipboardData.getData('text') || '').replace(/\D/g,'').slice(0,6);
+        if (!digits) return;
+        ev.preventDefault();
+        digits.split('').forEach((d,n) => { if (boxes[n]) boxes[n].value = d; });
+        boxes[Math.min(digits.length,5)].focus();
+        if (digits.length === 6) document.getElementById('verify').click();
+      });
+    });
+
+    document.getElementById('verify').addEventListener('click', async e => {
+      const token = boxes.map(b => b.value).join('');
+      if (token.length !== 6){ markBad('f-code'); return; }
+      busy(e.target, true);
+      const { error } = await sb.auth.verifyOtp({ email: state.pending.email, token, type:'email' });
+      busy(e.target, false);
+      if (error){ markBad('f-code'); boxes.forEach(b => b.value=''); boxes[0].focus(); return; }
+      await loadMe();
+      toast('You are in. Welcome to Agora.');
+      go(state.profile?.role === 'seller' ? 'seller' : 'shop');
+    });
+
+    document.getElementById('resend').addEventListener('click', async () => {
+      const { error } = await sb.auth.signInWithOtp({
+        email: state.pending.email,
+        options:{ shouldCreateUser:true, data:{ full_name:state.pending.name, role:state.pending.role } }
+      });
+      toast(error ? error.message : 'Sent again. Check your email.', !!error);
+    });
+  }
+
+  document.getElementById('mkshop')?.addEventListener('click', async e => {
+    const name = document.getElementById('i-shop').value.trim();
+    const handle = document.getElementById('i-handle').value.trim().toLowerCase();
+    let bad = false;
+    if (!name){ markBad('f-shop'); bad = true; }
+    if (!/^[a-z0-9]{3,30}$/.test(handle)){ markBad('f-handle'); bad = true; }
+    if (bad) return;
+
+    busy(e.target, true);
+    const { error } = await sb.from('stores').insert({
+      owner_id: state.session.user.id,
+      handle, name,
+      description: document.getElementById('i-about').value.trim(),
+      city: document.getElementById('i-city').value.trim(),
+      state: document.getElementById('i-state').value.trim(),
+      pickup_phone: document.getElementById('i-phone').value.trim()
+    });
+    busy(e.target, false);
+    if (error){
+      toast(error.message.includes('duplicate') ? 'That link is taken. Try another.' : error.message, true);
+      if (error.message.includes('duplicate')) markBad('f-handle');
+      return;
+    }
+    await loadMe();
+    toast('Your shop is open.');
+    go('seller');
+  });
+
+  document.getElementById('addprod')?.addEventListener('click', async e => {
+    const name = document.getElementById('i-pname').value.trim();
+    const price = Number(document.getElementById('i-price').value.replace(/[^\d.]/g,''));
+    let bad = false;
+    if (!name){ markBad('f-pname'); bad = true; }
+    if (!(price > 0)){ markBad('f-price'); bad = true; }
+    if (bad) return;
+
+    busy(e.target, true);
+    let images = [];
+    const file = document.getElementById('i-photo').files?.[0];
+    if (file){
+      const path = `${state.session.user.id}/${Date.now()}-${file.name.replace(/[^\w.\-]/g,'_')}`;
+      const { error:upErr } = await sb.storage.from('product-images').upload(path, file);
+      if (upErr) toast('The photo did not upload, but the product will still be added.', true);
+      else images = [sb.storage.from('product-images').getPublicUrl(path).data.publicUrl];
+    }
+
+    const { error } = await sb.from('products').insert({
+      store_id: state.store.id,
+      name,
+      description: document.getElementById('i-desc').value.trim(),
+      category: document.getElementById('i-cat').value.trim() || 'General',
+      price_kobo: Math.round(price * 100),
+      stock: Math.max(1, parseInt(document.getElementById('i-stock').value, 10) || 1),
+      images
+    });
+    busy(e.target, false);
+    if (error){ toast(error.message, true); return; }
+    toast('Added to your shop.');
+    go('seller');
+  });
+
+  if (document.getElementById('minegrid')) fillMine();
+  if (document.getElementById('shopgrid')) fillShop();
+}
+
+function itemCard(p, shopName){
+  const img = p.images?.[0];
+  return `<article class="item">
+    <div class="thumb">${img ? `<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">` : 'No photo yet'}</div>
+    <div class="body">
+      <div class="name">${esc(p.name)}</div>
+      ${shopName ? `<div class="shop">${esc(shopName)}</div>` : ''}
+      <div class="price num">${naira(p.price_kobo)}</div>
+    </div>
+  </article>`;
+}
+
+async function fillMine(){
+  const grid = document.getElementById('minegrid');
+  const { data } = await sb.from('products').select('*')
+    .eq('store_id', state.store.id).order('created_at',{ascending:false});
+  grid.innerHTML = data?.length
+    ? data.map(p => itemCard(p)).join('')
+    : `<div class="empty" style="grid-column:1/-1">
+         <h2>Nothing listed yet</h2>
+         <p class="lede">Add your first product and it appears here and in the shop.</p>
+       </div>`;
+}
+
+async function fillShop(){
+  const grid = document.getElementById('shopgrid');
+  const { data, error } = await sb.from('products')
+    .select('*, stores(name, handle)').eq('active', true)
+    .order('created_at',{ascending:false}).limit(60);
+  if (error){ grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><h2>Could not load the shop</h2><p class="lede">Check your connection and pull to refresh.</p></div>`; return; }
+  grid.innerHTML = data?.length
+    ? data.map(p => itemCard(p, p.stores?.name)).join('')
+    : `<div class="empty" style="grid-column:1/-1">
+         <h2>No one has listed anything yet</h2>
+         <p class="lede">Be the first. Open a shop and add a product.</p>
+       </div>`;
+}
+
+/* ── Start ─────────────────────────────────────────────────────────── */
+sb.auth.onAuthStateChange(async () => { await loadMe(); render(); });
+await loadMe();
+render();
+window.__READY__ = true;
+</script>
+</body>
+</html>
