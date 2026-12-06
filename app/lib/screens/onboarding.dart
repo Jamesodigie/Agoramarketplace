@@ -509,7 +509,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   'Confirming your email can wait until our mail server is fixed.',
             ),
             const SizedBox(height: 14),
-            Btn('Carry on without confirming', kind: BtnKind.quiet, onTap: _finish),
+            Btn('Carry on without confirming', kind: BtnKind.outline, onTap: _finish),
           ] else
             TextBtn(sending ? 'Sending…' : 'Send it again',
                 onTap: sending ? () {} : _send),
