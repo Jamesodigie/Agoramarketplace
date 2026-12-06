@@ -10,7 +10,7 @@ import 'screens/delivery_ui.dart';
 import 'screens/intro.dart';
 import 'screens/seller.dart';
 import 'screens/shop.dart';
-import 'screens/signin.dart';
+import 'screens/onboarding.dart';
 import 'theme.dart';
 
 void main() async {
@@ -36,7 +36,7 @@ Route<dynamic> routeFor(String? name, {bool initial = false}) {
   if (handle == null) {
     // Nobody reaches the shop without an account. Sign-in is the front door.
     if (liveConfigured && !signedIn) {
-      return initial ? fadeRoute(const StartScreen()) : softRoute(const SignInScreen());
+      return initial ? fadeRoute(const StartScreen()) : softRoute(const WelcomeScreen());
     }
     return initial ? fadeRoute(const SplashScreen()) : softRoute(const HomeScreen());
   }
@@ -59,7 +59,7 @@ class _StartScreenState extends State<StartScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await Future<void>.delayed(const Duration(milliseconds: 900));
-      if (mounted) goResetFade(const SignInScreen());
+      if (mounted) goResetFade(const WelcomeScreen());
     });
   }
 

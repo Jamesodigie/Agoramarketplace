@@ -90,23 +90,85 @@ Future<Map<String, dynamic>?> myStore() async {
   return await db.from('stores').select().eq('owner_id', id).maybeSingle();
 }
 
+/// Opens a shop. `registered` decides whether a CAC number is required, and it
+/// is stored on the row rather than inferred from whether the field is filled,
+/// so verification and upgrades have something definite to work from.
 Future<void> openStore({
   required String handle,
   required String name,
+  bool registered = false,
+  String? cacNumber,
+  String businessType = 'individual',
+  String? businessEmail,
   String description = '',
+  String category = '',
+  String street = '',
   String city = '',
   String state = '',
+  String lga = '',
   String phone = '',
+  String contactName = '',
+  String contactRole = '',
+  String? logoUrl,
 }) async {
   await db.from('stores').insert({
     'owner_id': myId,
     'handle': handle.trim().toLowerCase(),
     'name': name.trim(),
+    'registration': registered ? 'registered' : 'unregistered',
+    // The check constraint refuses a CAC number on an unregistered shop, so
+    // this is null rather than an empty string.
+    'cac_number': registered ? cacNumber?.trim() : null,
+    'business_type': businessType,
+    'business_email': businessEmail?.trim(),
     'description': description.trim(),
+    'category': category.trim(),
+    'street': street.trim(),
     'city': city.trim(),
     'state': state.trim(),
+    'lga': lga.trim(),
     'pickup_phone': phone.trim(),
+    'contact_name': contactName.trim(),
+    'contact_role': contactRole.trim(),
+    'logo_url': logoUrl,
   });
+}
+
+/// Moves an unregistered shop to registered. One direction only.
+Future<void> upgradeToRegistered({
+  required String cac,
+  required String businessType,
+  String? businessEmail,
+}) =>
+    db.rpc('upgrade_to_registered', params: {
+      'p_cac': cac,
+      'p_business_type': businessType,
+      'p_business_email': businessEmail,
+    });
+
+Future<String> uploadStoreLogo(Uint8List bytes, String filename) async {
+  final safe = filename.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final path = '$myId/${DateTime.now().millisecondsSinceEpoch}-$safe';
+  await db.storage.from('store-logos').uploadBinary(path, bytes);
+  return db.storage.from('store-logos').getPublicUrl(path);
+}
+
+/// Saves the phone on the profile. Separate from signup because a buyer gives
+/// it during registration and a seller during shop setup.
+Future<void> savePhone(String phone) async {
+  final id = myId;
+  if (id == null || phone.trim().isEmpty) return;
+  await db.from('profiles').update({'phone': phone.trim()}).eq('id', id);
+}
+
+/// Starts a password reset. The email carries a code, the same as sign-in.
+Future<void> sendPasswordReset(String email) =>
+    db.auth.resetPasswordForEmail(email.trim());
+
+/// Finishes a reset: the code proves the address, then the password changes.
+Future<void> resetPassword(String email, String code, String newPassword) async {
+  await db.auth.verifyOTP(email: email.trim(), token: code, type: OtpType.recovery);
+  await db.auth.updateUser(UserAttributes(password: newPassword));
 }
 
 Future<void> addProduct({
