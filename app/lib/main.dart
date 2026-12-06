@@ -34,39 +34,16 @@ Route<dynamic> routeFor(String? name, {bool initial = false}) {
   }
   final handle = handleFromPath(name);
   if (handle == null) {
-    // Nobody reaches the shop without an account. Sign-in is the front door.
+    // Signed out, you get the splash and the intro, then the ways in.
+    // Signed in, straight to the shop: nobody needs the tour twice.
     if (liveConfigured && !signedIn) {
-      return initial ? fadeRoute(const StartScreen()) : softRoute(const WelcomeScreen());
+      return initial ? fadeRoute(const SplashScreen()) : softRoute(const WelcomeScreen());
     }
     return initial ? fadeRoute(const SplashScreen()) : softRoute(const HomeScreen());
   }
   final store = storeByHandle(handle);
   final page = store == null ? StoreNotFoundScreen(handle) : StoreScreen(store, entry: true);
   return initial ? fadeRoute(page) : softRoute(page);
-}
-
-/// The splash, then straight to sign-in. Separate from SplashScreen so the
-/// signed-out path does not depend on the prototype's intro tour.
-class StartScreen extends StatefulWidget {
-  const StartScreen({super.key});
-  @override
-  State<StartScreen> createState() => _StartScreenState();
-}
-
-class _StartScreenState extends State<StartScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      if (mounted) goResetFade(const WelcomeScreen());
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
 }
 
 class AgoraApp extends StatelessWidget {

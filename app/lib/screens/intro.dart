@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../data.dart';
 import '../icons.dart';
+import '../live.dart';
 import '../nav.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'onboarding.dart';
+import 'shop.dart';
 import 'auth.dart';
 import 'seller_onboarding.dart';
 
@@ -29,7 +32,12 @@ class _SplashScreenState extends State<SplashScreen> {
       if (!mounted) return;
       setState(() => _out = true);
       _t2 = Timer(const Duration(milliseconds: 420), () {
-        if (mounted) navKey.currentState?.pushReplacement(fadeRoute(const IntroScreen(), ms: 1));
+        if (!mounted) return;
+        // The tour is for people meeting Agora. Anyone already signed in goes
+        // straight to the shop.
+        navKey.currentState?.pushReplacement(
+          fadeRoute(signedIn ? const HomeScreen() : const IntroScreen(), ms: 1),
+        );
       });
     });
   }
@@ -152,7 +160,7 @@ class _IntroScreenState extends State<IntroScreen> {
   void _next() {
     final i = _page.round();
     if (i >= _slides.length - 1) {
-      go(const RoleScreen());
+      go(const WelcomeScreen());
     } else {
       _pc.animateToPage(i + 1, duration: const Duration(milliseconds: 650), curve: Curves.easeInOutCubic);
     }
