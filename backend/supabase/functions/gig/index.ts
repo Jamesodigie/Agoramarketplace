@@ -27,7 +27,12 @@ Deno.serve(async (req) => {
           gig.price(party(body.from_state), party(body.to_state), items, "centre"),
         ]);
         const eta = body.from_state === body.to_state ? "1–2 days" : "2–5 days";
-        return json({ quotes: [{ service: "home", price: home.price, eta }, { service: "centre", price: centre.price, eta }] });
+        // price_kobo, named for its unit. The old `price` field was naira, and a
+        // field whose unit you have to remember is one the next caller gets wrong.
+        return json({ quotes: [
+          { service: "home",   price_kobo: home.priceKobo,   eta },
+          { service: "centre", price_kobo: centre.priceKobo, eta },
+        ] });
       }
 
       case "track": {

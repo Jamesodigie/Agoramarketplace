@@ -7,6 +7,7 @@
 
 import { admin, json } from "../_shared/db.ts";
 import * as bachs from "../_shared/bachs.ts";
+import { collectionCost, type PaymentMethod } from "../_shared/fees.ts";
 import { bookOrder } from "../_shared/shipping.ts";
 
 Deno.serve(async (req) => {
@@ -22,9 +23,27 @@ Deno.serve(async (req) => {
       const c = await bachs.getCheckout(data.id);
       if (!signed && c.status !== "completed") return json({ error: "unverified" }, 401);
       if (c.payment_status !== "paid" && c.data?.payment_status !== "paid") return json({ ok: true, ignored: "not paid" });
-      const { data: o } = await admin.from("orders").select("id, status").eq("bachs_checkout_id", c.id).single();
+      const { data: o } = await admin.from("orders").select("id, status, charged_total_kobo, payment_method").eq("bachs_checkout_id", c.id).single();
       if (o && o.status === "awaiting_payment") {
-        await admin.from("orders").update({ status: "held", paid_at: new Date().toISOString(), bachs_charge_id: c.charge?.id ?? data.charge?.id ?? null }).eq("id", o.id);
+        // What Bachs actually took, recorded at the moment it takes it. Without
+        // this, margin can only ever be an estimate — which is exactly how the
+        // November brief came to overstate it by more than double.
+        //
+        // The method Bachs reports wins over the one the buyer was steered to:
+        // hosted checkout lets them change their mind on the payment page, and
+        // a card charged at 2% uncapped must not be costed as a 1.5% transfer.
+        const settled = (c.payment_method ?? c.charge?.payment_method ?? o.payment_method) as PaymentMethod;
+        const method: PaymentMethod =
+          settled === "card" || settled === "bank_transfer" || settled === "virtual_account"
+            ? settled
+            : "bank_transfer";
+        await admin.from("orders").update({
+          status: "held",
+          paid_at: new Date().toISOString(),
+          bachs_charge_id: c.charge?.id ?? data.charge?.id ?? null,
+          payment_method: method,
+          collection_cost_kobo: collectionCost(o.charged_total_kobo, method),
+        }).eq("id", o.id);
         await bookOrder(o.id).catch((e) => console.error("GIG booking will retry", e));
       }
     } else if (signed && type === "payout.paid") {

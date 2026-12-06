@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'delivery.dart';
+import 'money.dart';
 
 /// A picked photo, or a built-in sample (for trying the prototype without real documents).
 class Upload {
@@ -28,10 +29,24 @@ class Order {
   final String id;
   final List<CartItem> items;
   final int total;
+  /// What was actually charged, in kobo. `total` is this rounded to naira for
+  /// the places that only ever showed a round figure.
+  final int totalKobo;
+  /// Agora's fee inside that total, so a receipt can show it rather than
+  /// leaving the buyer to work out why the total is more than the price tag.
+  final int agoraFeeKobo;
   String status; // awaiting | held | dispatched | delivered | released | failed
   String? heldAt, dispAt, delAt;
   Shipment? shipment; // the GIG shipment, once booked
-  Order({required this.id, required this.items, required this.total, required this.status, this.heldAt});
+  Order({
+    required this.id,
+    required this.items,
+    required this.total,
+    required this.status,
+    this.totalKobo = 0,
+    this.agoraFeeKobo = 0,
+    this.heldAt,
+  });
   Product get first => items.first.product;
 }
 
@@ -134,6 +149,17 @@ class AppState extends ChangeNotifier {
   int get subtotal => cart.fold(0, (a, c) => a + c.product.price * c.qty);
   int get fee => quotes?.firstWhere((q) => q.service == delivery, orElse: () => quotes!.first).price ?? (delivery == 'centre' ? 2300 : 3500);
 
+  // Everything the buyer is charged, in kobo. The catalogue is priced in whole
+  // naira; Agora's percentage is not, so the fee is derived here and never from
+  // a rounded naira figure.
+  int get subtotalKobo => subtotal * kKobo;
+  int get deliveryKobo => fee * kKobo;
+  int get agoraFeeKobo => buyerFeeKobo(subtotalKobo);
+  int get chargedKobo => subtotalKobo + agoraFeeKobo + deliveryKobo;
+
+  /// Transfer by default: it is the cheaper rail on Bachs at every order size.
+  PayMethod method = PayMethod.bankTransfer;
+
   void touch() => notifyListeners();
 
   void addToCart(String pid, String? size) {
@@ -150,7 +176,9 @@ class AppState extends ChangeNotifier {
     order = Order(
       id: newOrderId(),
       items: cart.map((c) => CartItem(c.pid, c.size, c.qty)).toList(),
-      total: subtotal + fee,
+      total: (chargedKobo / kKobo).round(),
+      totalKobo: chargedKobo,
+      agoraFeeKobo: agoraFeeKobo,
       status: status,
       heldAt: status == 'held' ? nowLabel() : null,
     );
