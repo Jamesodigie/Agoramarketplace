@@ -65,16 +65,23 @@ async function call(method: "GET" | "POST", path: string, body?: unknown, retrie
 export type Party = { name: string; phone: string; address: string; city: string; state: string; lat?: number; lng?: number };
 export type Item = { name: string; qty: number; weightKg: number; value: number };
 
+/**
+ * GIG quotes in naira. Agora holds integer kobo, so the conversion happens here,
+ * once, at the boundary — rather than in each caller, where one of them will
+ * eventually forget and quote a ₦1,500 delivery as ₦15.
+ */
 export async function price(from: Party, to: Party, items: Item[], service: "home" | "centre") {
   const d = await call("POST", GIG_PATHS.price, shipmentBody("quote", from, to, items, service)); // CONFIRM fields
-  return { price: Math.round(Number(d?.GrandTotal ?? d?.grandTotal ?? d?.Total ?? d?.price ?? 0)), raw: d };
+  const naira = Number(d?.GrandTotal ?? d?.grandTotal ?? d?.Total ?? d?.price ?? 0);
+  return { priceKobo: Math.round(naira * 100), raw: d };
 }
 
 export async function capture(orderId: string, from: Party, to: Party, items: Item[], service: "home" | "centre") {
   const d = await call("POST", GIG_PATHS.capture, shipmentBody(orderId, from, to, items, service)); // CONFIRM fields
   const waybill = d?.waybill ?? d?.Waybill ?? d?.WaybillNumber;
   if (!waybill) throw new Error("GIG did not return a waybill");
-  return { waybill: String(waybill), price: Math.round(Number(d?.GrandTotal ?? d?.grandTotal ?? 0)), raw: d };
+  const nairaCharged = Number(d?.GrandTotal ?? d?.grandTotal ?? 0);
+  return { waybill: String(waybill), priceKobo: Math.round(nairaCharged * 100), raw: d };
 }
 
 export async function track(waybill: string) {

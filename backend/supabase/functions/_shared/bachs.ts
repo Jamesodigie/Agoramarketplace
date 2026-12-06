@@ -1,6 +1,7 @@
 // Bachs (bachs.io) payments client. Escrow on Bachs works like this:
 //   1. The buyer pays Agora (platform checkout). The money sits in Agora's Bachs balance.
-//   2. GIG delivers. The buyer confirms, or 72 hours pass with no dispute.
+//   2. GIG delivers. The buyer confirms, or the hold expires with no dispute
+//      (seven days from confirmed delivery, per the terms approved 6 Dec 2026).
 //   3. Agora pays the seller's bank account with a Bachs payout (POST /v1/payouts).
 // Refunds before release come out of Agora's balance (POST refund, see docs/guides/refunds).
 //
@@ -24,17 +25,27 @@ async function call(method: string, path: string, body?: unknown, idempotencyKey
   return j;
 }
 
-const money = (naira: number) => naira.toFixed(2);
+// Bachs is quoted in naira with two decimals; Agora holds integer kobo. One
+// conversion, in one place, so no caller is tempted to do it with a float.
+const money = (kobo: number) => (kobo / 100).toFixed(2);
 
 /** A hosted checkout for one order. Returns the URL the buyer pays on. */
-export async function checkout(order: { id: string; total: number; buyerEmail: string }, successUrl: string, cancelUrl: string) {
+export async function checkout(
+  order: { id: string; totalKobo: number; buyerEmail: string; method?: string },
+  successUrl: string,
+  cancelUrl: string,
+) {
   // Each order is priced on the fly as a one-off product. CONFIRM: Bachs may allow inline
   // pricing on product_cart, which would skip creating a product.
-  const product = await call("POST", "/v1/products", { name: `Agora order ${order.id}`, description: "Held in escrow until delivery", price: { currency: "NGN", amount: money(order.total) } }, `product-${order.id}`);
+  const product = await call("POST", "/v1/products", { name: `Agora order ${order.id}`, description: "Held in escrow until delivery", price: { currency: "NGN", amount: money(order.totalKobo) } }, `product-${order.id}`);
   const s = await call("POST", "/v1/checkout-sessions", {
     product_cart: [{ product_id: product.id, quantity: 1 }],
     customer: { email: order.buyerEmail },
     metadata: { order_id: order.id },   // CONFIRM: metadata support
+    // Opens the hosted page on the cheapest method rather than the default one.
+    // CONFIRM the field name; if Bachs ignores it the buyer simply picks for
+    // themselves, which is the behaviour before this change.
+    ...(order.method ? { preferred_payment_method: order.method } : {}),
     success_url: successUrl,
     cancel_url: cancelUrl,
   }, `checkout-${order.id}`);
@@ -50,11 +61,23 @@ export async function payoutDestination(bankCode: string, accountNumber: string)
 }
 
 /** Pays the seller. The idempotency key makes a retry safe: it never pays twice. */
-export const payout = (destinationId: string, naira: number, orderId: string) =>
-  call("POST", "/v1/payouts", { destination: destinationId, amount: money(naira), reference: `agora-${orderId}` }, `release-${orderId}`);
+export const payout = (destinationId: string, kobo: number, orderId: string) =>
+  call("POST", "/v1/payouts", { destination: destinationId, amount: money(kobo), reference: `agora-${orderId}` }, `release-${orderId}`);
 
-/** Refunds the buyer in full. CONFIRM path against docs/guides/refunds. */
-export const refund = (chargeId: string, orderId: string) => call("POST", "/v1/refunds", { charge: chargeId }, `refund-${orderId}`);
+/**
+ * Refunds the buyer. Omitting the amount refunds in full, which is the approved
+ * outcome when a buyer cancels before dispatch. A partial amount is used when the
+ * carrier has already been paid and the cost is the seller's to carry, so the key
+ * carries the amount too — otherwise a later partial refund would be swallowed as
+ * a duplicate of the first.
+ */
+export const refund = (chargeId: string, orderId: string, kobo?: number) =>
+  call(
+    "POST",
+    "/v1/refunds",
+    { charge: chargeId, ...(kobo === undefined ? {} : { amount: money(kobo) }) },
+    `refund-${orderId}-${kobo ?? "full"}`,
+  );
 
 export const banks = () => call("GET", "/v1/reference/banks?country=NG");
 
@@ -69,5 +92,8 @@ export async function verifyWebhook(req: Request, raw: string) {
   return sig.split(",").some((p) => p.trim().endsWith(hex));
 }
 
-/** Agora's commission, kept from each order before paying the seller. */
-export const commission = (subtotal: number) => Math.round(subtotal * Number(Deno.env.get("AGORA_COMMISSION") ?? "0.05"));
+// Agora's commission used to live here as AGORA_COMMISSION, a 5% charge on the
+// seller that the buyer never saw and nobody could audit after the fact. It now
+// lives in the `settings` table and in _shared/fees.ts, which the database's own
+// quote_fees() mirrors. Deliberately not re-exported: a second definition of the
+// fee is how two parts of a system end up charging different amounts.

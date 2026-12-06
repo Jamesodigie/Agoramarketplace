@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../data.dart';
 import '../delivery.dart';
 import '../icons.dart';
+import '../money.dart';
 import '../nav.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -196,7 +197,7 @@ class ReviewScreen extends StatelessWidget {
         );
     return AppPage(
       title: 'Checkout',
-      bottom: Btn('Pay ${naira(app.subtotal + app.fee)} into escrow', onTap: () => go(const PaymentScreen())),
+      bottom: Btn('Pay ${nairaK(app.chargedKobo)} into escrow', onTap: () => go(const PaymentScreen())),
       children: [
         const Stepper3(2),
         CardBox(
@@ -212,7 +213,15 @@ class ReviewScreen extends StatelessWidget {
           ]),
         ).rise(),
         const SizedBox(height: 16),
-        CardBox(child: Column(children: [row('Items (${app.cartCount})', naira(app.subtotal)), row('Delivery', naira(app.fee)), row('Total pay', naira(app.subtotal + app.fee), tot: true)])).rise(60),
+        CardBox(child: Column(children: [
+          row('Items (${app.cartCount})', nairaK(app.subtotalKobo)),
+          row('Agora fee', nairaK(app.agoraFeeKobo)),
+          row('Delivery', nairaK(app.deliveryKobo)),
+          row('Total pay', nairaK(app.chargedKobo), tot: true),
+        ])).rise(60),
+        const SizedBox(height: 8),
+        Text('The Agora fee covers escrow and support. The seller pays their own share of it, so what you see here is your half.',
+            style: ts(12.5, c: C.muted, h: 1.45)),
         const SizedBox(height: 22),
         Container(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -223,7 +232,7 @@ class ReviewScreen extends StatelessWidget {
             for (final (i, t) in const [
               'Agora holds it. The seller cannot touch it.',
               'No dispatch within 48 hours means an automatic refund.',
-              'After delivery you have 72 hours to confirm or report a problem.',
+              'After delivery you have $kHoldDays days to confirm or report a problem.',
               'Only then is the seller paid.',
             ].indexed)
               Padding(
@@ -284,19 +293,19 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tot = app.subtotal + app.fee;
+    final tot = app.chargedKobo;
     return AppPage(
       title: 'Checkout',
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         app.pay == 'card'
-            ? Btn('Pay ${naira(tot)}', icon: 'lock', onTap: _payCard)
+            ? Btn('Pay ${nairaK(tot)}', icon: 'lock', onTap: _payCard)
             : Btn('I have made the transfer', onTap: () => processing(context, 'Looking for your transfer…', 'This usually takes under a minute', () {
                   app.placeOrder('awaiting');
                   goReset(const PendingScreen());
                 })),
         const SizedBox(height: 10),
         DemoBtn('simulate a failed payment', onTap: () {
-          app.failOrder = Order(id: newOrderId(), items: app.cart.map((c) => CartItem(c.pid, c.size, c.qty)).toList(), total: tot, status: 'failed');
+          app.failOrder = Order(id: newOrderId(), items: app.cart.map((c) => CartItem(c.pid, c.size, c.qty)).toList(), total: (tot / kKobo).round(), totalKobo: tot, agoraFeeKobo: app.agoraFeeKobo, status: 'failed');
           processing(context, 'Securing your payment…', 'Funds go into escrow, not to the seller', () => go(const FailedScreen()));
         }),
       ]),
@@ -345,7 +354,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text('Account details', style: ts(15, w: w6)),
                     const SizedBox(height: 4),
-                    Text('Transfer exactly ${naira(tot)} to this account. It expires in 30 minutes.', style: ts(13, c: C.muted, h: 1.45)),
+                    Text('Transfer exactly ${nairaK(tot)} to this account. It expires in 30 minutes.', style: ts(13, c: C.muted, h: 1.45)),
                     const CopyRow('Account number', '1503902382', copy: '1503902382'),
                     const CopyRow('Account name', 'Agora Marketplace'),
                     const CopyRow('Bank name', 'Paystack-Titan', copy: 'Paystack-Titan'),
@@ -355,7 +364,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         const SizedBox(height: 24),
         Text('Order summary', style: ts(15, w: w6)),
         const SizedBox(height: 10),
-        for (final (a, b, t) in [('Items', naira(app.subtotal), false), ('Delivery', naira(app.fee), false), ('Total pay', naira(tot), true)])
+        for (final (a, b, t) in [('Items', nairaK(app.subtotalKobo), false), ('Agora fee', nairaK(app.agoraFeeKobo), false), ('Delivery', nairaK(app.deliveryKobo), false), ('Total pay', nairaK(tot), true)])
           Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [Expanded(child: Text(a, style: ts(t ? 18 : 15, w: t ? w7 : FontWeight.w400))), Text(b, style: ts(t ? 18 : 15, w: t ? w7 : FontWeight.w400))])),
       ],
     );
@@ -396,7 +405,7 @@ class SuccessScreen extends StatelessWidget {
           Btn('Continue shopping', kind: BtnKind.outline, onTap: () => goReset(const HomeScreen())),
         ]),
         children: [
-          StatusHead(kind: 'green', icon: 'check', title: 'Order confirmed', body: 'Agora is holding ${naira(app.order!.total)}. Nobody is paid until you confirm your items arrived as described.', confetti: true),
+          StatusHead(kind: 'green', icon: 'check', title: 'Order confirmed', body: 'Agora is holding ${nairaK(app.order!.totalKobo)}. Nobody is paid until you confirm your items arrived as described.', confetti: true),
           OrderCard(app.order!).rise(250),
         ],
       );
@@ -420,7 +429,7 @@ class PendingScreen extends StatelessWidget {
             Btn('Back to home', kind: BtnKind.outline, onTap: () => goReset(const HomeScreen())),
           ]),
           children: [
-            StatusHead(kind: 'amber', icon: 'clock', title: 'Order pending', body: 'We are waiting for your transfer of ${naira(app.order!.total)}. Once it lands, Agora holds it until you confirm delivery.'),
+            StatusHead(kind: 'amber', icon: 'clock', title: 'Order pending', body: 'We are waiting for your transfer of ${nairaK(app.order!.totalKobo)}. Once it lands, Agora holds it until you confirm delivery.'),
             OrderCard(app.order!).rise(250),
           ],
         ),
