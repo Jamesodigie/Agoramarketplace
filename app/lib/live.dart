@@ -9,6 +9,7 @@
 /// what protects the data, which is why every table has it.
 library;
 
+import 'package:flutter/material.dart' show Color;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 
@@ -41,7 +42,7 @@ Future<void> sendCode(String email, {required String name, required String role}
       data: {'full_name': name.trim(), 'role': role},
     );
 
-Future<void> confirmCode(String email, String code) => db.auth.verifyOtp(
+Future<void> confirmCode(String email, String code) => db.auth.verifyOTP(
       email: email.trim(),
       token: code,
       type: OtpType.email,
