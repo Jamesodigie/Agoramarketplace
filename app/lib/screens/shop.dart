@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'account.dart';
 import 'checkout.dart';
+import 'myshop.dart';
 import 'orders.dart';
 import 'seller.dart';
 
@@ -76,6 +77,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text('Agora', style: ts(18, w: w7)),
                 const Spacer(),
                 const CartButton(),
+                const SizedBox(width: 4),
+                // Selling is one tap from the shop front. A seller who has to
+                // hunt through settings for it lists nothing.
+                Pressable(
+                  scale: 0.9,
+                  label: 'My shop',
+                  onTap: () => go(const MyShopScreen()),
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Ic('store', size: 24),
+                  ),
+                ),
                 const SizedBox(width: 4),
                 Pressable(
                   scale: 0.9,

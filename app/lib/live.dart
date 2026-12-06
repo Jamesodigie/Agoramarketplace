@@ -9,6 +9,8 @@
 /// what protects the data, which is why every table has it.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart' show Color;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
@@ -101,6 +103,17 @@ Future<void> addProduct({
     'stock': stock,
     'images': images,
   });
+}
+
+/// Uploads a product photo and returns its public URL.
+///
+/// The path starts with the seller's own id because the storage policy only
+/// lets somebody write into a folder named after themselves.
+Future<String> uploadProductPhoto(Uint8List bytes, String filename) async {
+  final safe = filename.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final path = '$myId/${DateTime.now().millisecondsSinceEpoch}-$safe';
+  await db.storage.from('product-images').uploadBinary(path, bytes);
+  return db.storage.from('product-images').getPublicUrl(path);
 }
 
 // ───────────────────────────────────────────────────────── catalogue
