@@ -382,27 +382,111 @@ class _Terms extends StatelessWidget {
       );
 }
 
-/// Shown when the account was made but the address still needs confirming.
-class VerifyEmailScreen extends StatelessWidget {
+/// Shown when the account exists but the address still needs confirming.
+///
+/// Six boxes rather than "go and click a link": the link opens a browser, and
+/// coming back to the app afterwards is the step people drop out at.
+class VerifyEmailScreen extends StatefulWidget {
   final String email;
-  const VerifyEmailScreen({super.key, required this.email});
+  /// Where to go once the address is confirmed. A seller still has a shop to
+  /// open; a buyer is finished.
+  final VoidCallback? onConfirmed;
+  const VerifyEmailScreen({super.key, required this.email, this.onConfirmed});
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  final boxes = List.generate(6, (_) => TextEditingController());
+  final nodes = List.generate(6, (_) => FocusNode());
+  bool busy = false;
+  String? err;
+
+  @override
+  void dispose() {
+    for (final c in boxes) { c.dispose(); }
+    for (final n in nodes) { n.dispose(); }
+    super.dispose();
+  }
+
+  String get code => boxes.map((c) => c.text).join();
+
+  Future<void> _confirm() async {
+    if (code.length != 6 || busy) return;
+    setState(() { busy = true; err = null; });
+    try {
+      await confirmSignup(widget.email, code);
+      if (!mounted) return;
+      final next = widget.onConfirmed;
+      if (next != null) {
+        next();
+      } else {
+        goReset(const HomeScreen());
+      }
+    } catch (e) {
+      if (!mounted) return;
+      for (final c in boxes) { c.clear(); }
+      nodes.first.requestFocus();
+      setState(() => err = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AppPage(
         title: '',
-        bottom: Btn('Log in', onTap: () => goReset(const LoginScreen())),
+        bottom: Btn(busy ? 'Checking…' : 'Confirm',
+            onTap: busy || code.length != 6 ? null : _confirm),
         children: [
-          const SizedBox(height: 20),
-          const StatusHead(
-            kind: 'green',
-            icon: 'check',
-            title: 'Account created',
-            body: 'One more step before you can sign in.',
+          const StepBar(step: 1, total: 2),
+          const SizedBox(height: 22),
+          Text('Check your email', style: ts(24, w: w6, h: 1.22)),
+          const SizedBox(height: 6),
+          Text('We sent a six-digit code to ${widget.email}. It expires in an hour.',
+              style: ts(14.5, c: C.muted, h: 1.5)),
+          const SizedBox(height: 26),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < 6; i++)
+                SizedBox(
+                  width: 46,
+                  child: TextField(
+                    controller: boxes[i],
+                    focusNode: nodes[i],
+                    autofocus: i == 0,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    maxLength: 1,
+                    style: ts(21, w: w6),
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(counterText: ''),
+                    onChanged: (v) {
+                      if (v.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
+                      if (v.isEmpty && i > 0) nodes[i - 1].requestFocus();
+                      setState(() {});
+                      if (code.length == 6) _confirm();
+                    },
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 20),
+          if (err != null) ...[const SizedBox(height: 14), ErrText(err)],
+          const SizedBox(height: 18),
+          TextBtn('Send it again', onTap: () async {
+            try {
+              await resendSignupCode(widget.email);
+              toast('Sent again. Check your email.', icon: 'check');
+            } catch (e) {
+              toast(friendlyError(e), icon: 'info');
+            }
+          }),
+          const SizedBox(height: 16),
           Text(
-            'We sent a confirmation email to $email. Open it and tap the link, '
-            'then come back here and log in.',
-            style: ts(14.5, c: C.muted, h: 1.6),
+            'If the email has a link instead of a code, tap the link on this '
+            'phone and you will be confirmed the same way.',
+            style: ts(12.5, c: C.muted, h: 1.5),
           ),
         ],
       );
@@ -537,6 +621,46 @@ class _SellerSignupScreenState extends State<SellerSignupScreen> {
     setState(() { step--; err = null; });
   }
 
+  /// Creates the shop, once there is definitely an account to hang it on.
+  Future<void> _finishShop() async {
+    setState(() { busy = true; err = null; });
+    try {
+      await savePhone(phone.text);
+      String? logoUrl;
+      if (logo != null) {
+        try {
+          logoUrl = await uploadStoreLogo(logo!, logoName ?? 'logo.jpg');
+        } catch (_) {
+          if (mounted) toast('The logo did not upload. Your shop is still open.', icon: 'info');
+        }
+      }
+      await openStore(
+        handle: handle.text,
+        name: shopName.text,
+        registered: widget.registered,
+        cacNumber: widget.registered ? cac.text : null,
+        businessType: widget.registered ? bizType : 'individual',
+        businessEmail: widget.registered ? bizEmail.text : null,
+        description: about.text,
+        category: category.text,
+        street: street.text,
+        city: city.text,
+        state: stateName.text,
+        lga: lga.text,
+        phone: phone.text,
+        contactName: widget.registered ? contactName.text : name.text,
+        contactRole: widget.registered ? contactRole.text : 'Owner',
+        logoUrl: logoUrl,
+      );
+      if (!mounted) return;
+      goReset(SellerDoneScreen(registered: widget.registered, shop: shopName.text.trim()));
+    } catch (e) {
+      if (mounted) setState(() => err = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _submit() async {
     setState(() { busy = true; err = null; });
     try {
@@ -544,7 +668,14 @@ class _SellerSignupScreenState extends State<SellerSignupScreen> {
       // owner is not a thing the database will accept.
       await signUpWithPassword(email.text, pass.text, name: name.text, role: 'seller');
       if (!signedIn) {
-        if (mounted) go(VerifyEmailScreen(email: email.text.trim()));
+        // The address needs confirming first. Once it is, the shop is created
+        // from the answers already gathered — nothing is re-asked.
+        if (mounted) {
+          go(VerifyEmailScreen(
+            email: email.text.trim(),
+            onConfirmed: () { back(); _finishShop(); },
+          ));
+        }
         return;
       }
       await savePhone(phone.text);

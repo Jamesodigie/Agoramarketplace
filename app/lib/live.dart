@@ -76,6 +76,21 @@ Future<void> signUpWithPassword(String email, String password,
 Future<void> signInWithPassword(String email, String password) =>
     db.auth.signInWithPassword(email: email.trim(), password: password);
 
+/// Confirms a new account with the code from the signup email.
+///
+/// Separate from confirmCode because Supabase treats a first confirmation and
+/// a later sign-in as different token types, and sending the wrong one back is
+/// rejected as an invalid code.
+Future<void> confirmSignup(String email, String code) => db.auth.verifyOTP(
+      email: email.trim(),
+      token: code,
+      type: OtpType.signup,
+    );
+
+/// Sends the confirmation email again.
+Future<void> resendSignupCode(String email) =>
+    db.auth.resend(type: OtpType.signup, email: email.trim());
+
 /// The signed-in person's profile row, or null before the trigger has run.
 Future<Map<String, dynamic>?> myProfile() async {
   final id = myId;
