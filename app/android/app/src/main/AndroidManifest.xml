@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Flutter's template puts this only in the debug and profile manifests, so
+         a release build ships with no network access and every call fails with
+         "Failed host lookup". The app talks to Supabase, so it belongs here. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application
         android:label="Agora"
         android:name="${applicationName}"
