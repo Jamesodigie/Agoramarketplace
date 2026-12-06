@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../live.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -21,14 +22,18 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final name = TextEditingController();
   final email = TextEditingController();
+  final password = TextEditingController();
   String role = 'buyer';
   bool sending = false;
+  bool usePassword = false;
+  bool returning = false;
   String? err;
 
   @override
   void dispose() {
     name.dispose();
     email.dispose();
+    password.dispose();
     super.dispose();
   }
 
@@ -51,6 +56,49 @@ class _SignInScreenState extends State<SignInScreen> {
       if (!mounted) return;
       go(CodeScreen(email: email.text.trim(), name: name.text.trim(), role: role));
     } catch (e) {
+      if (mounted) {
+        setState(() {
+          err = _friendly(e);
+          // Sending failed, so stop offering the thing that cannot work and
+          // show the way in that needs no email.
+          usePassword = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _withPassword() async {
+    setState(() => err = null);
+    if (!returning && name.text.trim().isEmpty) {
+      setState(() => err = 'Tell us what to call you.');
+      return;
+    }
+    if (!_emailLooksRight) {
+      setState(() => err = 'That does not look like an email address.');
+      return;
+    }
+    if (password.text.length < 6) {
+      setState(() => err = 'Use at least six characters.');
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      if (returning) {
+        await signInWithPassword(email.text, password.text);
+      } else {
+        await signUpWithPassword(email.text, password.text,
+            name: name.text, role: role);
+      }
+      if (!mounted) return;
+      if (signedIn) {
+        goReset(const HomeScreen());
+      } else {
+        setState(() => err =
+            'Your account was made, but it needs the email confirmed before you can sign in.');
+      }
+    } catch (e) {
       if (mounted) setState(() => err = _friendly(e));
     } finally {
       if (mounted) setState(() => sending = false);
@@ -62,41 +110,64 @@ class _SignInScreenState extends State<SignInScreen> {
     return AppPage(
       title: '',
       bottom: Btn(
-        sending ? 'Sending…' : 'Send my code',
-        onTap: sending ? null : _send,
+        sending
+            ? 'Working…'
+            : usePassword
+                ? (returning ? 'Sign in' : 'Create my account')
+                : 'Send my code',
+        onTap: sending ? null : (usePassword ? _withPassword : _send),
       ),
       children: [
         const SizedBox(height: 10),
         Text('Create your Agora account', style: ts(25, w: w6, h: 1.2)),
         const SizedBox(height: 6),
-        Text('We will email you a six-digit code. No password to remember.',
+        Text(
+            usePassword
+                ? 'Choose a password and you are in. No email needed.'
+                : 'We will email you a six-digit code. No password to remember.',
             style: ts(14.5, c: C.muted, h: 1.5)),
         const SizedBox(height: 26),
-        Field(label: 'Your name', ctrl: name, hint: 'Ada Obi'),
-        const SizedBox(height: 16),
+        if (!returning) Field(label: 'Your name', ctrl: name, hint: 'Ada Obi'),
+        if (!returning) const SizedBox(height: 16),
         Field(
           label: 'Email',
           ctrl: email,
           hint: 'you@example.com',
           keyboard: TextInputType.emailAddress,
         ),
+        if (usePassword) ...[
+          const SizedBox(height: 16),
+          Field(label: 'Password', ctrl: password, password: true, hint: 'At least six characters'),
+        ],
         const SizedBox(height: 22),
-        Text('What brings you here?', style: ts(13, c: C.muted)),
-        const SizedBox(height: 10),
-        _Choice(
+        if (!returning) Text('What brings you here?', style: ts(13, c: C.muted)),
+        if (!returning) const SizedBox(height: 10),
+        if (!returning) _Choice(
           picked: role == 'buyer',
           title: 'I want to buy',
           body: 'Shop from verified sellers, with your money held until it arrives.',
           onTap: () => setState(() => role = 'buyer'),
         ),
-        const SizedBox(height: 10),
-        _Choice(
+        if (!returning) const SizedBox(height: 10),
+        if (!returning) _Choice(
           picked: role == 'seller',
           title: 'I want to sell',
           body: 'Open a shop, list what you sell and get paid after delivery.',
           onTap: () => setState(() => role = 'seller'),
         ),
         if (err != null) ...[const SizedBox(height: 16), ErrText(err)],
+        const SizedBox(height: 18),
+        TextBtn(
+          usePassword ? 'Email me a code instead' : 'Use a password instead',
+          onTap: () => setState(() { usePassword = !usePassword; err = null; }),
+        ),
+        if (usePassword) ...[
+          const SizedBox(height: 10),
+          TextBtn(
+            returning ? 'I am new here' : 'I already have an account',
+            onTap: () => setState(() { returning = !returning; err = null; }),
+          ),
+        ],
         const SizedBox(height: 18),
         Text(
           'Payments are switched off while we finish connecting the bank. '
@@ -236,14 +307,26 @@ class _CodeScreenState extends State<CodeScreen> {
   }
 }
 
-/// Backend errors are written for developers. People get the short version.
+/// Backend errors are written for developers, but hiding them behind a generic
+/// line is worse: it sends people to check a connection that is fine. The plain
+/// cause is shown, with a readable sentence in front of the cases we know.
 String _friendly(Object e) {
-  final s = e.toString();
-  if (s.contains('rate limit') || s.contains('after')) {
-    return 'Too many codes for now. Wait a minute and try again.';
+  final raw = e is AuthException ? e.message : e.toString();
+  final s = raw.toLowerCase();
+  if (s.contains('rate limit') || s.contains('for security purposes')) {
+    return 'Too many attempts for now. Wait a minute and try again.';
   }
-  if (s.contains('invalid') || s.contains('expired')) {
+  if (s.contains('expired') || s.contains('invalid token') || s.contains('otp')) {
     return 'That code has expired. Ask for a new one.';
   }
-  return 'Something went wrong. Check your connection and try again.';
+  if (s.contains('already registered')) {
+    return 'That email already has an account. Use your password to sign in.';
+  }
+  if (s.contains('invalid login')) {
+    return 'That email and password do not match.';
+  }
+  if (s.contains('email') && (s.contains('not') || s.contains('disabled') || s.contains('sending'))) {
+    return 'Agora cannot send the email yet. Use a password instead, just below.';
+  }
+  return raw;
 }

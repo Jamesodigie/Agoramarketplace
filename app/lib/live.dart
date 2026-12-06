@@ -52,6 +52,30 @@ Future<void> confirmCode(String email, String code) => db.auth.verifyOTP(
 
 Future<void> signOutLive() => db.auth.signOut();
 
+/// Email and password, for when the code cannot be emailed.
+///
+/// Supabase's built-in sender is rate limited and, on a new project, refuses
+/// addresses outside the project's own team until custom SMTP is configured.
+/// That is an infrastructure limit, not something the app can retry its way
+/// out of, so there has to be a way in that sends no email at all.
+Future<void> signUpWithPassword(String email, String password,
+    {required String name, required String role}) async {
+  await db.auth.signUp(
+    email: email.trim(),
+    password: password,
+    data: {'full_name': name.trim(), 'role': role},
+  );
+  // When "Confirm email" is on, signUp returns no session. Signing in straight
+  // after succeeds only once the address is confirmed, so the caller is told
+  // plainly rather than being left on a spinner.
+  if (db.auth.currentSession == null) {
+    await db.auth.signInWithPassword(email: email.trim(), password: password);
+  }
+}
+
+Future<void> signInWithPassword(String email, String password) =>
+    db.auth.signInWithPassword(email: email.trim(), password: password);
+
 /// The signed-in person's profile row, or null before the trigger has run.
 Future<Map<String, dynamic>?> myProfile() async {
   final id = myId;
