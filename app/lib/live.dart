@@ -60,43 +60,35 @@ Future<void> signOutLive() => db.auth.signOut();
 /// out of, so there has to be a way in that sends no email at all.
 Future<void> signUpWithPassword(String email, String password,
     {required String name, required String role}) async {
-  try {
-    await db.auth.signUp(
-      email: email.trim(),
-      password: password,
-      data: {'full_name': name.trim(), 'role': role},
-    );
-  } on AuthException catch (e) {
-    // When the mail server refuses, Supabase rolls the whole signup back: no
-    // account is created. Checked against the database — after a failure of
-    // this kind auth.users was empty. So the account is not half-made, and
-    // trying to sign in is only worth it for the case where it was.
-    final m = e.message.toLowerCase();
-    final mailFailed = m.contains('confirmation email') ||
-        m.contains('error sending') ||
-        m.contains('unexpected_failure');
-    if (!mailFailed) rethrow;
-    try {
-      await db.auth.signInWithPassword(email: email.trim(), password: password);
-      return;
-    } catch (_) {
-      // The account exists but cannot be used until the address is confirmed,
-      // and the confirmation cannot be sent. Say exactly that.
-      throw AuthException(
-        'Agora could not send your confirmation email, so the account was not '
-        'created. This is our mail server, not you. Try again in a few minutes.',
-      );
-    }
+  // Accounts are created by the `register` function rather than by signUp.
+  //
+  // Supabase sends a confirmation email during signUp and rolls the whole
+  // account back if the mail server refuses it — checked against the database,
+  // and auth.users was empty after exactly that failure. With no working SMTP
+  // that makes signing up impossible from the client, whatever the app does.
+  // The function creates the account with the service role and marks the
+  // address confirmed, so no email has to be delivered for someone to join.
+  //
+  // Addresses created this way are unverified: nobody has proved they own the
+  // inbox. That holds only while no money moves.
+  final res = await db.functions.invoke('register', body: {
+    'email': email.trim(),
+    'password': password,
+    'full_name': name.trim(),
+    'role': role,
+  });
+
+  final data = res.data;
+  if (res.status >= 400) {
+    final message = data is Map && data['error'] is String
+        ? data['error'] as String
+        : 'Could not create the account. Try again.';
+    throw AuthException(message);
   }
-  // With "Confirm email" on, signUp returns no session: the caller shows the
-  // code screen rather than leaving somebody on a spinner.
-  if (db.auth.currentSession == null) {
-    try {
-      await db.auth.signInWithPassword(email: email.trim(), password: password);
-    } catch (_) {
-      // Expected while unconfirmed. The caller checks `signedIn`.
-    }
-  }
+
+  // The password is already in hand, so signing in needs no token passed back
+  // through the function's response.
+  await db.auth.signInWithPassword(email: email.trim(), password: password);
 }
 
 Future<void> signInWithPassword(String email, String password) =>

@@ -274,6 +274,7 @@ class _BuyerSignupScreenState extends State<BuyerSignupScreen> {
       if (signedIn) {
         goReset(const HomeScreen());
       } else {
+        // Only reachable if email confirmation is turned back on later.
         go(VerifyEmailScreen(email: email.text.trim()));
       }
     } catch (e) {
